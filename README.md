@@ -5,7 +5,8 @@ A userspace semi-jailbreak for iOS 16 – 17.0, built as a TrollStore `.tipa`.
 This tree was ported from the original Xcode project to **TheosWin** so it can
 be compiled on Windows. The SwiftUI interface was rewritten in Objective-C for
 the Theos toolchain; the original Swift files are still in the tree but are not
-compiled (see [Notes](#notes)).
+compiled (see [Notes](#notes)).Modified by Malcev Demid.
+
 
 > **Dopamine-backed variant:** see
 > [`modified/README.md`](modified/README.md). It replaces nathanlr's
