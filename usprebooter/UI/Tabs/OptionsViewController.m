@@ -6,15 +6,22 @@
 #import "OptionsViewController.h"
 #import "AboutViewController.h"
 #import "TDRootViewController.h"
+#import "Logger.h"
+#import "CompatPrefs.h"
 #import "util.h"
 #import "troller.h"
 
 extern NSString *executablePathForPID(pid_t pid);
 extern int reboot3(uint64_t flags);
 
+static const NSInteger kCompatSection = 1;
+
 @interface OptionsViewController ()
 @property (nonatomic, strong) UITableView *tableView;
 @property (nonatomic, strong) NSMutableArray<NSMutableArray<NSString *> *> *tableData;
+@property (nonatomic, strong) NSArray<NSString *> *compatSwitchTitles;
+@property (nonatomic, strong) NSArray<NSString *> *compatSwitchKeys;
+@property (nonatomic, strong) NSArray<NSString *> *compatActionTitles;
 @end
 
 @implementation OptionsViewController
@@ -25,7 +32,33 @@ extern int reboot3(uint64_t flags);
     self.view.backgroundColor = [UIColor systemBackgroundColor];
     self.title = @"Options/Credits";
 
-    self.tableData = [NSMutableArray arrayWithObject:[@[@"About/Credits", @"Reboot Userspace"] mutableCopy]];
+    self.compatSwitchTitles = @[
+        @"Diagnostics only (scan, don't patch launchd)",
+        @"Safe launchd redirect",
+        @"Strict gadget preflight",
+        @"Force AMFI patch on iOS 16.x",
+        @"Wait for stage-1 asset / trust cache",
+        @"Verbose exploit log",
+    ];
+    self.compatSwitchKeys = @[
+        kCompatDiagnosticsOnly,
+        kCompatSafeLaunchdPatch,
+        kCompatStrictGadgets,
+        kCompatForceAMFIPatch,
+        kCompatWaitStage1,
+        kCompatVerboseLog,
+    ];
+    self.compatActionTitles = @[
+        @"Run compatibility preflight",
+        @"Reset UpdateBrainService cache",
+        @"Reset compatibility defaults",
+    ];
+
+    NSMutableArray<NSString *> *mainRows = [@[@"About/Credits", @"Reboot Userspace"] mutableCopy];
+    self.tableData = [NSMutableArray arrayWithObjects:
+                      mainRows,
+                      [[self.compatSwitchTitles arrayByAddingObjectsFromArray:self.compatActionTitles] mutableCopy],
+                      nil];
 
     self.tableView = [[UITableView alloc] initWithFrame:self.view.bounds style:UITableViewStyleInsetGrouped];
     self.tableView.delegate = self;
@@ -69,6 +102,8 @@ extern int reboot3(uint64_t flags);
     [self.tableView reloadData];
 }
 
+#pragma mark - Table view
+
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView {
     return (NSInteger)self.tableData.count;
 }
@@ -77,17 +112,66 @@ extern int reboot3(uint64_t flags);
     return (NSInteger)self.tableData[section].count;
 }
 
+- (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section {
+    if (section == kCompatSection) {
+        return @"iOS 16.0 – 16.4.1 Compatibility";
+    }
+    return nil;
+}
+
+- (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
+    if (section == kCompatSection) {
+        return @"Experimental tier: the exploit relies on dyld/launchd gadget layouts that were only validated on 16.5.1–16.6.1 and 17.0. Use the preflight before patching launchd, and press Bootstrap before Jailbreak.";
+    }
+    return nil;
+}
+
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
     NSString *reuseIdentifier = @"Cell";
     UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleValue1 reuseIdentifier:reuseIdentifier];
     cell.selectionStyle = UITableViewCellSelectionStyleDefault;
     cell.accessoryType = UITableViewCellAccessoryNone;
-    cell.textLabel.text = self.tableData[indexPath.section][indexPath.row];
+
+    NSString *title = self.tableData[indexPath.section][indexPath.row];
+    cell.textLabel.text = title;
+    cell.textLabel.numberOfLines = 0;
+
+    if (indexPath.section == kCompatSection && indexPath.row < (NSInteger)self.compatSwitchKeys.count) {
+        NSString *key = self.compatSwitchKeys[indexPath.row];
+        UISwitch *toggle = [[UISwitch alloc] init];
+        toggle.on = compatBool(key, compatDefaultFor(key));
+        toggle.tag = indexPath.row;
+        [toggle addTarget:self action:@selector(compatSwitchChanged:) forControlEvents:UIControlEventValueChanged];
+        cell.accessoryView = toggle;
+        cell.selectionStyle = UITableViewCellSelectionStyleNone;
+        cell.textLabel.font = [UIFont preferredFontForTextStyle:UIFontTextStyleSubheadline];
+    } else if (indexPath.section == kCompatSection) {
+        cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
+    }
+
     return cell;
 }
 
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
     NSString *cellText = self.tableData[indexPath.section][indexPath.row];
+
+    if (indexPath.section == kCompatSection) {
+        if (indexPath.row < (NSInteger)self.compatSwitchKeys.count) {
+            // Tapping the row flips the switch, which is easier than hitting the knob.
+            UITableViewCell *cell = [tableView cellForRowAtIndexPath:indexPath];
+            UISwitch *toggle = (UISwitch *)cell.accessoryView;
+            [toggle setOn:!toggle.isOn animated:YES];
+            [self compatSwitchChanged:toggle];
+        } else if ([cellText isEqualToString:@"Run compatibility preflight"]) {
+            [self runCompatibilityPreflight];
+        } else if ([cellText isEqualToString:@"Reset UpdateBrainService cache"]) {
+            [self confirmResetAssetCache];
+        } else if ([cellText isEqualToString:@"Reset compatibility defaults"]) {
+            [self resetCompatibilityDefaults];
+        }
+        [tableView deselectRowAtIndexPath:indexPath animated:YES];
+        return;
+    }
 
     if ([cellText isEqualToString:@"About/Credits"]) {
         AboutViewController *aboutView = [[AboutViewController alloc] init];
@@ -149,6 +233,72 @@ extern int reboot3(uint64_t flags);
     }
 
     [tableView deselectRowAtIndexPath:indexPath animated:YES];
+}
+
+#pragma mark - Compatibility toggles
+
+- (void)compatSwitchChanged:(UISwitch *)sender {
+    if (sender.tag < 0 || sender.tag >= (NSInteger)self.compatSwitchKeys.count) return;
+
+    NSString *key = self.compatSwitchKeys[(NSUInteger)sender.tag];
+    compatSetBool(key, sender.isOn);
+    NSLog(@"[compat] toggle %@ = %@", key, sender.isOn ? @"on" : @"off");
+
+    if ([key isEqualToString:kCompatDiagnosticsOnly] && sender.isOn) {
+        UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Diagnostics mode"
+                                                                       message:@"The exploit will run its scans and stop before the launchd patch, so the jailbreak will not be applied. The report appears in the Jailbreak tab."
+                                                                preferredStyle:UIAlertControllerStyleAlert];
+        [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
+        [self presentViewController:alert animated:YES completion:nil];
+    } else if ([key isEqualToString:kCompatForceAMFIPatch] && sender.isOn) {
+        UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"AMFI patch on iOS 16"
+                                                                       message:@"Upstream only applies this patch on iOS 17.0+. Enable it only if launchd panics instead of starting /var/jb/lunch."
+                                                                preferredStyle:UIAlertControllerStyleAlert];
+        [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
+        [self presentViewController:alert animated:YES completion:nil];
+    }
+}
+
+- (void)runCompatibilityPreflight {
+    dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
+        compatPrintPreflight();
+        dispatch_async(dispatch_get_main_queue(), ^{
+            UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Preflight finished"
+                                                                           message:@"The report was written to the Jailbreak tab log."
+                                                                    preferredStyle:UIAlertControllerStyleAlert];
+            [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
+            [self presentViewController:alert animated:YES completion:nil];
+        });
+    });
+}
+
+- (void)confirmResetAssetCache {
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Reset UpdateBrainService cache"
+                                                                   message:@"Delete the downloaded asset and .TrustCache? The next launch will download it again."
+                                                            preferredStyle:UIAlertControllerStyleAlert];
+    [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:@"Delete" style:UIAlertActionStyleDestructive handler:^(UIAlertAction *action) {
+        NSFileManager *fm = [NSFileManager defaultManager];
+        NSString *documents = [fm URLsForDirectory:NSDocumentDirectory inDomains:NSUserDomainMask].lastObject.path;
+        [fm removeItemAtPath:[documents stringByAppendingPathComponent:@"UpdateBrainService.zip"] error:nil];
+        [fm removeItemAtPath:[documents stringByAppendingPathComponent:@"AssetData"] error:nil];
+        [fm removeItemAtPath:@"/var/db/com.apple.xpc.roleaccountd.staging/exec/com.apple.MobileSoftwareUpdate.UpdateBrainService.xpc" error:nil];
+
+        UIAlertController *done = [UIAlertController alertControllerWithTitle:@"Cache cleared"
+                                                                      message:@"Relaunch the app so stage-1 can be downloaded again."
+                                                               preferredStyle:UIAlertControllerStyleAlert];
+        [done addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
+        [self presentViewController:done animated:YES completion:nil];
+    }]];
+    [self presentViewController:alert animated:YES completion:nil];
+}
+
+- (void)resetCompatibilityDefaults {
+    for (NSString *key in self.compatSwitchKeys) {
+        [[NSUserDefaults standardUserDefaults] removeObjectForKey:key];
+    }
+    [[NSUserDefaults standardUserDefaults] synchronize];
+    [self.tableView reloadData];
 }
 
 #pragma mark - Actions

@@ -31,6 +31,7 @@
 #include "archive_entry.h"
 #include "Exploits/TaskPortHaxxApp/TaskPortHaxxApp/Header.h"
 #include "Exploits/TaskPortHaxxApp/TaskPortHaxxApp/unarchive.h"
+#import "CompatPrefs.h"
 #include "choma/CSBlob.h"
 #include "choma/FileStream.h"
 #include "choma/CodeDirectory.h"
@@ -284,6 +285,12 @@ int child_stage1_prepare(void) {
         }
     }
     
+    NSString *ubBinary = [outXPCPath stringByAppendingPathComponent:@"com.apple.MobileSoftwareUpdate.UpdateBrainService"];
+    compatLog(@"UpdateBrainService minos: %@ (device %@)",
+              compatMachoMinOS(ubBinary) ?: @"unknown",
+              [[UIDevice currentDevice] systemVersion]);
+    compatLog(@"UpdateBrainService binary: %@", [fm fileExistsAtPath:ubBinary] ? @"present" : @"MISSING");
+
     printf("Stage 1 setup complete\n");
     return 0;
 }
@@ -974,6 +981,10 @@ int main(int argc, char *argv[], char *envp[]) {
                         return 1;
                     }
                 }
+                NSString *dtBinary = [outDir stringByAppendingPathComponent:@"com.apple.dt.instruments.dtsecurity"];
+                compatLog(@"dtsecurity binary: %@ (minos %@)",
+                          [NSFileManager.defaultManager fileExistsAtPath:dtBinary] ? @"present" : @"MISSING",
+                          compatMachoMinOS(dtBinary) ?: @"unknown");
                 char *portName = getenv("HAXX_EXCEPTION_PORT_NAME");
                 char *path = "/var/db/com.apple.xpc.roleaccountd.staging/exec/TaskPortHaxx.xpc/com.apple.dt.instruments.dtsecurity";
                 return child_execve(portName, path);

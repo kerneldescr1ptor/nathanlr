@@ -21,6 +21,7 @@ APPLICATION_NAME = NathanLR
 NathanLR_FILES = \
 	usprebooter/main.m \
 	usprebooter/util.m \
+	usprebooter/CompatPrefs.m \
 	usprebooter/troller.m \
 	usprebooter/TDUtils.m \
 	usprebooter/TDRootViewController.m \

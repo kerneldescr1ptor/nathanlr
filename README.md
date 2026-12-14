@@ -35,6 +35,28 @@ Notes:
   task port → launchd path swap → userspace reboot), but `dtsecurity` and the
   launchd string layout differ between builds. If a gadget cannot be found the
   app aborts with a log message instead of crashing.
+- Per-build assumptions can be inspected and gated at runtime from the Options
+  tab, see below.
+
+### 16.0 – 16.4.1 compatibility settings
+
+The Options tab has an **iOS 16.0 – 16.4.1 Compatibility** section. These are
+runtime toggles, no rebuild required:
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| Diagnostics only | off | Runs the exploit up to the launchd task port and string offsets, prints the preflight, then stops before writing to launchd. |
+| Safe launchd redirect | on | Refuses to write `/var/jb/lunch` into launchd unless that path resolves to an executable, so a missing/partial bootstrap cannot panic PID 1. |
+| Strict gadget preflight | on | Aborts before spawning `dtsecurity` when any PAC gadget (`br x8`, `pacia x16,x17`, `mov x30,x1`) was not found. |
+| Force AMFI patch on iOS 16.x | off | Applies the `AMFI` launch-constraint string patch on iOS 16 as well (upstream only does this on 17.0+). |
+| Wait for stage-1 asset / trust cache | on for 16.0 – 16.4.1 | Blocks the exploit until the async asset download, trust-cache load and UpdateBrainService spawn have finished instead of racing them. |
+| Verbose exploit log | on | Prints every gadget scan, launchd offset and helper `minos` under `[compat]`. |
+
+The section also provides **Run compatibility preflight** (side-effect free
+report: OS/build, `/var/jb` + `/var/jb/lunch` state, `dtsecurity` and staged
+UpdateBrainService paths with their `minos` vs the OS, gadget addresses and
+launchd string offsets), **Reset UpdateBrainService cache** and **Reset
+compatibility defaults**.
 
 ## How it works
 
