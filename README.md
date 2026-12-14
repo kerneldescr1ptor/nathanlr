@@ -51,12 +51,31 @@ runtime toggles, no rebuild required:
 | Force AMFI patch on iOS 16.x | off | Applies the `AMFI` launch-constraint string patch on iOS 16 as well (upstream only does this on 17.0+). |
 | Wait for stage-1 asset / trust cache | on for 16.0 – 16.4.1 | Blocks the exploit until the async asset download, trust-cache load and UpdateBrainService spawn have finished instead of racing them. |
 | Verbose exploit log | on | Prints every gadget scan, launchd offset and helper `minos` under `[compat]`. |
+| Protect /var/jb (test next to Dopamine) | on when `/var/jb` was not installed by nathanlr | Test mode for devices that already run another rootless jailbreak. When on, nathanlr does not create, replace or remove `/var/jb` or `/var/jb/lunch`, refuses to patch launchd at that prefix, and refuses `--bootstrap` / `--debootstrap`, so an active Dopamine installation is left intact. |
 
 The section also provides **Run compatibility preflight** (side-effect free
-report: OS/build, `/var/jb` + `/var/jb/lunch` state, `dtsecurity` and staged
-UpdateBrainService paths with their `minos` vs the OS, gadget addresses and
-launchd string offsets), **Reset UpdateBrainService cache** and **Reset
-compatibility defaults**.
+report: OS/build, `/var/jb` + `/var/jb/lunch` state, whether the prefix belongs
+to nathanlr or another jailbreak, `dtsecurity` and staged UpdateBrainService
+paths with their `minos` vs the OS, gadget addresses and launchd string
+offsets), **Reset UpdateBrainService cache** and **Reset compatibility
+defaults**.
+
+### Testing without removing Dopamine
+
+With Dopamine rootless installed, `/var/jb` is Dopamine's prefix. Leave
+**Protect /var/jb** on and use either:
+
+1. **Run compatibility preflight** — no helpers are spawned and nothing is
+   written; it only reports whether the dyld/launchd layout on this build looks
+   usable.
+2. **Diagnostics only** + **Jailbreak** — runs the full chain (gadgets,
+   stage-1 asset/trust cache, `dtsecurity`, launchd task port, string offsets,
+   `vm_protect`) and stops before the launchd patch. Nothing is created or
+   changed in `/var/jb`, and no userspace reboot happens.
+
+**Bootstrap** is refused while a foreign `/var/jb` exists, and **Remove
+Jailbreak** is only offered when `.installed_nathanlr` is present, so Dopamine
+cannot be destroyed from this app by accident.
 
 ## How it works
 

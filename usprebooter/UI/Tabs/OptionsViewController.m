@@ -39,6 +39,7 @@ static const NSInteger kCompatSection = 1;
         @"Force AMFI patch on iOS 16.x",
         @"Wait for stage-1 asset / trust cache",
         @"Verbose exploit log",
+        @"Protect /var/jb (test next to Dopamine)",
     ];
     self.compatSwitchKeys = @[
         kCompatDiagnosticsOnly,
@@ -47,6 +48,7 @@ static const NSInteger kCompatSection = 1;
         kCompatForceAMFIPatch,
         kCompatWaitStage1,
         kCompatVerboseLog,
+        kCompatProtectVarJB,
     ];
     self.compatActionTitles = @[
         @"Run compatibility preflight",
@@ -83,7 +85,7 @@ static const NSInteger kCompatSection = 1;
     }
 
     if (isLaunchd) {
-        if ([fm fileExistsAtPath:@"/var/jb/.procursus_strapped"]) {
+        if ([fm fileExistsAtPath:@"/var/jb/.installed_nathanlr"]) {
             [self.tableData[0] addObject:@"Remove Jailbreak"];
         }
     } else {
@@ -121,7 +123,7 @@ static const NSInteger kCompatSection = 1;
 
 - (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
     if (section == kCompatSection) {
-        return @"Experimental tier: the exploit relies on dyld/launchd gadget layouts that were only validated on 16.5.1–16.6.1 and 17.0. Use the preflight before patching launchd, and press Bootstrap before Jailbreak.";
+        return @"Experimental tier: the exploit relies on dyld/launchd gadget layouts that were only validated on 16.5.1–16.6.1 and 17.0. Use the preflight before patching launchd, and press Bootstrap before Jailbreak. If /var/jb belongs to Dopamine, leave \"Protect /var/jb\" on: diagnostics will scan without creating, changing or removing anything in that prefix, and launchd will not be patched.";
     }
     return nil;
 }
@@ -253,6 +255,12 @@ static const NSInteger kCompatSection = 1;
     } else if ([key isEqualToString:kCompatForceAMFIPatch] && sender.isOn) {
         UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"AMFI patch on iOS 16"
                                                                        message:@"Upstream only applies this patch on iOS 17.0+. Enable it only if launchd panics instead of starting /var/jb/lunch."
+                                                                preferredStyle:UIAlertControllerStyleAlert];
+        [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
+        [self presentViewController:alert animated:YES completion:nil];
+    } else if ([key isEqualToString:kCompatProtectVarJB] && !sender.isOn && compatForeignVarJB()) {
+        UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Protect /var/jb is off"
+                                                                       message:@"This /var/jb was not installed by nathanlr (Dopamine). With protection off, Bootstrap would replace it and Jailbreak would repoint launchd at it. Keep this on unless you intend to remove the other jailbreak."
                                                                 preferredStyle:UIAlertControllerStyleAlert];
         [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
         [self presentViewController:alert animated:YES completion:nil];

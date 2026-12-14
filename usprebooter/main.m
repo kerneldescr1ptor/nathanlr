@@ -773,6 +773,10 @@ int main(int argc, char *argv[], char *envp[]) {
     NSString * appDelegateClassName;
     @autoreleasepool {
         if (argc > 1 && strcmp(argv[1], "--bootstrap") == 0) {
+            if (compatForeignVarJB()) {
+                NSLog(@"[compat] Refusing --bootstrap: /var/jb belongs to another rootless jailbreak (Dopamine). Remove it first if you really want nathanlr's own bootstrap.\n");
+                exit(3);
+            }
             NSString *bundlePath = [[NSBundle mainBundle] bundlePath];
             extractBootstrap([bundlePath stringByAppendingString:@"/bootstrap-nathanlr-iphoneos-arm64.tar.zst"]);
             createSymlink([NSString stringWithFormat:@"%s/%@", return_boot_manifest_hash_main(), @"/jb"], @"/var/jb");
@@ -820,6 +824,10 @@ int main(int argc, char *argv[], char *envp[]) {
             
             exit(0);
         } else if (argc > 1 && strcmp(argv[1], "--debootstrap") == 0) {
+            if (![[NSFileManager defaultManager] fileExistsAtPath:@"/var/jb/.installed_nathanlr"]) {
+                NSLog(@"[compat] Refusing --debootstrap: /var/jb was not installed by nathanlr (Dopamine?).\n");
+                exit(3);
+            }
             removeFileAtPath([NSString stringWithFormat:@"%s/%@", return_boot_manifest_hash_main(), @"/jb"]);
             removeFileAtPath(@"/var/jb");
             sync();
@@ -962,14 +970,22 @@ int main(int argc, char *argv[], char *envp[]) {
         
         if(argc >= 2) {
             if (strcmp(argv[1], "dtsecurity") == 0) {
-                char *boot_hash = return_boot_manifest_hash_main();
-                if (access("/var/jb/.procursus_strapped", F_OK) != 0) {
-                    char jbPath[PATH_MAX];
-                    snprintf(jbPath, sizeof(jbPath), "%s/jb", boot_hash);
-                    symlink(jbPath, "/var/jb");
-                    lchown("/var/jb", 0, 0);
+                if (compatProtectVarJB()) {
+                    // Test mode: /var/jb may belong to Dopamine. The launchd
+                    // redirect is skipped anyway (diagnostics-only or the
+                    // runPac guard), so the symlinks are not needed and must
+                    // not be touched.
+                    NSLog(@"[compat] Test mode: leaving /var/jb untouched (no /var/jb or /var/jb/lunch changes)\n");
+                } else {
+                    char *boot_hash = return_boot_manifest_hash_main();
+                    if (access("/var/jb/.procursus_strapped", F_OK) != 0) {
+                        char jbPath[PATH_MAX];
+                        snprintf(jbPath, sizeof(jbPath), "%s/jb", boot_hash);
+                        symlink(jbPath, "/var/jb");
+                        lchown("/var/jb", 0, 0);
+                    }
+                    symlink("/var/jb/System/Library/SysBins/faked", "/var/jb/lunch");
                 }
-                symlink("/var/jb/System/Library/SysBins/faked", "/var/jb/lunch");
                 NSString *execDir = @"/var/db/com.apple.xpc.roleaccountd.staging/exec";
                 [NSFileManager.defaultManager createDirectoryAtPath:execDir withIntermediateDirectories:YES attributes:nil error:nil];
                 NSString *outDir = @"/var/db/com.apple.xpc.roleaccountd.staging/exec/TaskPortHaxx.xpc";

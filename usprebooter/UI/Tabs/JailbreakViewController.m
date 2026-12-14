@@ -7,6 +7,7 @@
 #import "Design.h"
 #import "util.h"
 #import "troller.h"
+#import "CompatPrefs.h"
 
 extern bool isSupported(void);
 extern char *return_boot_manifest_hash_main(void);
@@ -124,16 +125,39 @@ extern NSError *showNonDefaultSystemApps(void);
 
 - (void)jbButtonDidFinishAction:(jbButton *)button {
     [button updateButtonState:ButtonStateJailbreaking];
+    __block BOOL completed = NO;
     dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
         runPacBrute(^{
+            completed = YES;
             ensure_755("/var/jb/var/mobile/Library/Preferences");
             showNonDefaultSystemApps();
             userspaceReboot();
         });
     });
+
+    // Diagnostics mode / the /var/jb guard return without rebooting, so the
+    // success completion never fires. Reset the button instead of leaving it
+    // spinning forever.
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(90 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        if (!completed) {
+            [button updateButtonState:ButtonStateJailbreak];
+        }
+    });
 }
 
 - (void)bButtonDidFinishAction:(jbButton *)button {
+    if (compatForeignVarJB()) {
+        [button updateButtonState:ButtonStateJailbreak];
+        UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Bootstrap refused"
+                                                                       message:@"/var/jb was not installed by nathanlr (Dopamine). Bootstrapping would replace it and break the other jailbreak. Remove that jailbreak first if you really want nathanlr's own bootstrap."
+                                                                preferredStyle:UIAlertControllerStyleAlert];
+        [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [self presentViewController:alert animated:YES completion:nil];
+        });
+        return;
+    }
+
     [button updateButtonState:ButtonStateBootstrapping];
     dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
         NSString *bundlePath = [[NSBundle mainBundle] bundlePath];

@@ -30,6 +30,7 @@ NSString *const kCompatStrictGadgets    = @"compat.strictGadgetCheck";
 NSString *const kCompatForceAMFIPatch   = @"compat.forceAMFIPatch";
 NSString *const kCompatWaitStage1       = @"compat.waitForStage1";
 NSString *const kCompatVerboseLog       = @"compat.verboseLog";
+NSString *const kCompatProtectVarJB     = @"compat.protectVarJB";
 
 #pragma mark - Preferences
 
@@ -52,6 +53,7 @@ BOOL compatDefaultFor(NSString *key)
     if ([key isEqualToString:kCompatStrictGadgets])    return YES;
     if ([key isEqualToString:kCompatVerboseLog])       return YES;
     if ([key isEqualToString:kCompatWaitStage1])       return compatIsLegacyiOS16();
+    if ([key isEqualToString:kCompatProtectVarJB])     return compatForeignVarJB();
     return NO;
 }
 
@@ -68,6 +70,23 @@ NSString *compatDeviceVersionString(void)
     NSOperatingSystemVersion v = NSProcessInfo.processInfo.operatingSystemVersion;
     return [NSString stringWithFormat:@"%ld.%ld.%ld",
             (long)v.majorVersion, (long)v.minorVersion, (long)v.patchVersion];
+}
+
+BOOL compatForeignVarJB(void)
+{
+    struct stat st;
+    if (lstat("/var/jb", &st) != 0) return NO;
+
+    // nathanlr always drops this marker at the end of --bootstrap.
+    if ([[NSFileManager defaultManager] fileExistsAtPath:@"/var/jb/.installed_nathanlr"]) {
+        return NO;
+    }
+    return YES;
+}
+
+BOOL compatProtectVarJB(void)
+{
+    return compatBool(kCompatProtectVarJB, compatDefaultFor(kCompatProtectVarJB));
 }
 
 void compatLog(NSString *format, ...)
@@ -204,13 +223,14 @@ static NSString *compatGadgetString(uintptr_t address)
 static NSString *compatToggleSummary(void)
 {
     return [NSString stringWithFormat:
-            @"diag=%@ safeLaunchd=%@ strict=%@ forceAMFI=%@ waitStage1=%@ verbose=%@",
+            @"diag=%@ safeLaunchd=%@ strict=%@ forceAMFI=%@ waitStage1=%@ verbose=%@ protectVarJB=%@",
             compatBool(kCompatDiagnosticsOnly,  compatDefaultFor(kCompatDiagnosticsOnly))  ? @"on" : @"off",
             compatBool(kCompatSafeLaunchdPatch, compatDefaultFor(kCompatSafeLaunchdPatch)) ? @"on" : @"off",
             compatBool(kCompatStrictGadgets,    compatDefaultFor(kCompatStrictGadgets))    ? @"on" : @"off",
             compatBool(kCompatForceAMFIPatch,   compatDefaultFor(kCompatForceAMFIPatch))   ? @"on" : @"off",
             compatBool(kCompatWaitStage1,       compatDefaultFor(kCompatWaitStage1))       ? @"on" : @"off",
-            compatBool(kCompatVerboseLog,       compatDefaultFor(kCompatVerboseLog))       ? @"on" : @"off"];
+            compatBool(kCompatVerboseLog,       compatDefaultFor(kCompatVerboseLog))       ? @"on" : @"off",
+            compatProtectVarJB() ? @"on" : @"off"];
 }
 
 NSString *compatPreflightReport(void)
@@ -231,6 +251,11 @@ NSString *compatPreflightReport(void)
     [lines addObject:[NSString stringWithFormat:@"iOS %@ (%s) on %s", deviceVersion, osBuild, machineInfo.machine]];
     [lines addObject:[NSString stringWithFormat:@"experimental 16.0-16.4.1 tier: %@",
                       compatIsLegacyiOS16() ? @"yes" : @"no"]];
+    [lines addObject:[NSString stringWithFormat:@"foreign /var/jb (Dopamine?): %@",
+                      compatForeignVarJB() ? @"yes" : @"no"]];
+    [lines addObject:[NSString stringWithFormat:@"/var/jb write protection: %@",
+                      compatProtectVarJB() ? @"on (test mode: launchd not patched, /var/jb untouched)"
+                                           : @"off"]];
     [lines addObject:[NSString stringWithFormat:@"toggles: %@", compatToggleSummary()]];
     [lines addObject:@""];
 

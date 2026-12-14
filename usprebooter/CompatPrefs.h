@@ -38,6 +38,10 @@ extern NSString *const kCompatWaitStage1;
 // Verbose [compat] logging of every scan / offset / minos check.
 extern NSString *const kCompatVerboseLog;
 
+// Test alongside another rootless jailbreak (Dopamine): never create, replace
+// or remove /var/jb or /var/jb/lunch, and never repoint launchd at /var/jb.
+extern NSString *const kCompatProtectVarJB;
+
 #pragma mark - Preferences
 
 BOOL compatBool(NSString *key, BOOL fallback);
@@ -48,6 +52,14 @@ BOOL compatDefaultFor(NSString *key);
 
 // YES for iOS 16.0.0 ... 16.4.1 (the experimental tier).
 BOOL compatIsLegacyiOS16(void);
+
+// YES when /var/jb exists but was not installed by nathanlr (typically an
+// active Dopamine rootless prefix). Bootstrapping or debootstrapping such a
+// prefix would destroy the other jailbreak, so those actions are refused.
+BOOL compatForeignVarJB(void);
+
+// kCompatProtectVarJB with its default (on when compatForeignVarJB() is YES).
+BOOL compatProtectVarJB(void);
 
 // Current OS version as "16.0.3".
 NSString *compatDeviceVersionString(void);
