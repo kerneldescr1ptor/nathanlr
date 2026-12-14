@@ -3,7 +3,7 @@
 # The upstream build.sh did:
 #   codesign -f -s - Payload/NathanLR.app/NathanLR \
 #       --entitlements usprebooter/usprebooter.entitlements \
-#       --identifier com.nathan.nathanlr
+#       --identifier com.tweakeject.nathanlr
 #   zip -vr nathanlr.tipa Payload/
 #
 # Windows has no codesign, so we use rcodesign (apple-platform-rs) for the
@@ -31,7 +31,7 @@ if (-not (Test-Path $exe)) { throw "Missing app binary: $exe" }
 
 if ($Rcodesign -ne "") {
     $rc = (Resolve-Path $Rcodesign).Path
-    & $rc sign --entitlements-xml-file $Entitlements --binary-identifier com.nathan.nathanlr $exe
+    & $rc sign --entitlements-xml-file $Entitlements --binary-identifier com.tweakeject.nathanlr $exe
     if ($LASTEXITCODE -ne 0) { throw "rcodesign failed with exit code $LASTEXITCODE" }
 }
 

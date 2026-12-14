@@ -714,7 +714,7 @@
 					"-lcrypto",
 					"-larchive",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.nathan.nathanlr;
+				PRODUCT_BUNDLE_IDENTIFIER = com.tweakeject.nathanlr;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_OBJC_BRIDGING_HEADER = "usprebooter/usprebooter-BridgingHeader.h";
@@ -776,7 +776,7 @@
 					"-lcrypto",
 					"-larchive",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.nathan.nathanlr;
+				PRODUCT_BUNDLE_IDENTIFIER = com.tweakeject.nathanlr;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_OBJC_BRIDGING_HEADER = "usprebooter/usprebooter-BridgingHeader.h";

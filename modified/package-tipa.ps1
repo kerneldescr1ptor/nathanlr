@@ -19,7 +19,7 @@ param(
     [string]$OutFile = "packages/nathanlr-modified.tipa",
     [string]$Entitlements = "usprebooter/usprebooter.entitlements",
     [string]$Rcodesign = "",
-    [string]$BinaryIdentifier = "com.nathan.nathanlr.modified",
+    [string]$BinaryIdentifier = "com.tweakeject.modnathanlr",
     [string]$ExecutableName = "NathanLR"
 )
 

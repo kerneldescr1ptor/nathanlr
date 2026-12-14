@@ -93,16 +93,16 @@ cd C:\modified
 ```
 
 Output: `packages/nathanlr-modified.tipa`, bundle id
-`com.nathan.nathanlr.modified`, executable `NathanLR` (kept so nathanlr's
+`com.tweakeject.modnathanlr`, executable `NathanLR` (kept so nathanlr's
 hardcoded paths and app-injection code continue to work).
 
 ## Current artifact
 
 - `packages/nathanlr-modified.tipa`
-- 37,981,367 bytes
-- SHA-256 `3F9D291C53D374E7A2F3DBCF4E84288999DA8EE57AD4D50655A4F249E2F165C4`
+- 37,981,376 bytes
+- SHA-256 `07CEB958061F352AFEAFF5A500F38B332E668314036677C7AE6DD7D4491B90B9`
 - arm64, minimum iOS 16.0, ad-hoc signed with the bundled entitlements,
-  identifier `com.nathan.nathanlr.modified`
+  identifier `com.tweakeject.modnathanlr`
 
 ## Caveats
 

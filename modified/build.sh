@@ -10,7 +10,7 @@ rm -rf Payload
 rm -rf nathanlr.tipa
 mkdir Payload
 mv NathanLR.app Payload
-codesign -f -s - Payload/NathanLR.app/NathanLR --entitlements ../../../../../usprebooter/usprebooter.entitlements --identifier com.nathan.nathanlr
+codesign -f -s - Payload/NathanLR.app/NathanLR --entitlements ../../../../../usprebooter/usprebooter.entitlements --identifier com.tweakeject.modnathanlr
 cp ../../../../../bins/* Payload/NathanLR.app/
 zip -vr nathanlr.tipa Payload/ -x "*.DS_Store"
 rm -rf Payload
