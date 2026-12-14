@@ -7,6 +7,12 @@ be compiled on Windows. The SwiftUI interface was rewritten in Objective-C for
 the Theos toolchain; the original Swift files are still in the tree but are not
 compiled (see [Notes](#notes)).
 
+> **Dopamine-backed variant:** see
+> [`modified/README.md`](modified/README.md). It replaces nathanlr's
+> PAC/CoreTrust/dtsecurity/launchd chain with an installed, active Dopamine
+> basebin, targets iOS 16.0 – 16.6.1 on A12+ (arm64e), and is a companion to
+> Dopamine rather than a standalone jailbreak.
+
 ## Support matrix
 
 | iOS version | Status |
