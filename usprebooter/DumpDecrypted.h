@@ -11,7 +11,7 @@
 -(id)initWithPathToBinary:(NSString *)pathToBinary;
 -(void) createIPAFile:(pid_t)pid;
 -(void) dumpDecrypted:(pid_t)pid fileName:(const char *)fileNameStr;
--(BOOL)dumpDecryptedImage:(const struct mach_header *)image_mh fileName:(const char *)encryptedImageFilenameStr image:(int)imageNum task:(vm_map_t)targetTask;
+-(BOOL)dumpDecryptedImage:(vm_address_t)imageAddress fileName:(const char *)encryptedImageFilenameStr image:(int)imageNum task:(vm_map_t)targetTask;
 -(NSString *)IPAPath;
 -(void)IPAServer:(int)listenPort;
 -(int)getSocketForPort:(int)listenPort;

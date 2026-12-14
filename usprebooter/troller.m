@@ -29,7 +29,7 @@ int userspaceReboot(void) {
     }
     xpc_connection_t connection = xpc_connection_create_mach_service("com.apple.mmaintenanced", NULL, 0);
     if (xpc_get_type(connection) == XPC_TYPE_ERROR) {
-        char* desc = xpc_copy_description((__bridge xpc_object_t _Nonnull)(xpc_get_type(connection)));
+        char* desc = xpc_copy_description((xpc_object_t)(void *)(uintptr_t)xpc_get_type(connection));
         puts(desc);
         free(desc);
         return -1;

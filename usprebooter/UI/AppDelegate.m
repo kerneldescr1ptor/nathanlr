@@ -1,6 +1,6 @@
 #import "AppDelegate.h"
 #import "CoreServices.h"
-#import "nathanlr-Swift.h"
+#import "MainTabBarController.h"
 
 BOOL launchTest(NSString *arg1);
 

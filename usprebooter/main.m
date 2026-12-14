@@ -1,4 +1,4 @@
-//
+﻿//
 //  main.m
 //  FileTroller
 //
@@ -29,7 +29,6 @@
 // #include <libproc.h>
 #include "archive.h"
 #include "archive_entry.h"
-#import "zstd.h"
 #include "Exploits/TaskPortHaxxApp/TaskPortHaxxApp/Header.h"
 #include "Exploits/TaskPortHaxxApp/TaskPortHaxxApp/unarchive.h"
 #include "choma/CSBlob.h"
@@ -56,7 +55,7 @@ bool isSupported(void)
     size_t cpuFamilySize = sizeof(cpuFamily);
     sysctlbyname("hw.cpufamily", &cpuFamily, &cpuFamilySize, NULL, 0);
     
-    NSString *thisCPU;
+    NSString *thisCPU = @"unknown";
     switch (cpuFamily) {
         case CPUFAMILY_ARM_TYPHOON:              thisCPU = @"A8";  break;
         case CPUFAMILY_ARM_TWISTER:              thisCPU = @"A9";  break;
@@ -67,7 +66,9 @@ bool isSupported(void)
         case CPUFAMILY_ARM_FIRESTORM_ICESTORM:   thisCPU = @"A14"; break;
         case CPUFAMILY_ARM_BLIZZARD_AVALANCHE:   thisCPU = @"A15"; break;
         case CPUFAMILY_ARM_EVEREST_SAWTOOTH:     thisCPU = @"A16"; break;
+#ifdef CPUFAMILY_ARM_COLL
         case CPUFAMILY_ARM_COLL:                 thisCPU = @"A17"; break;
+#endif
     }
     
     char OSVersionString[64];
@@ -77,8 +78,13 @@ bool isSupported(void)
     
     NSString *thisIOSVersion = [[UIDevice currentDevice] systemVersion];
     
-    NSString *startVersion = @"16.5.1";
+    NSString *startVersion = @"16.0";
     NSString *endVersion   = @"17.0";
+    // 16.0 - 16.4.1 are supported on a best-effort basis: the exploit chain
+    // (CoreTrust bypass -> dtsecurity task port -> launchd path swap) is the
+    // same, but the dyld/launchd gadget layouts have not been validated on
+    // every one of those builds. The gadget finders in runPac.m are bounded
+    // so an unexpected layout fails cleanly instead of crashing the app.
     
     int (^parseVersion)(NSString*, int*) = ^int(NSString *ver, int out[3]) {
         NSArray<NSString *> *parts = [ver componentsSeparatedByString:@"."];
@@ -282,7 +288,7 @@ int child_stage1_prepare(void) {
     return 0;
 }
 
-kern_return_t _launch_job_routine(int selector, xpc_object_t request, id *result);
+kern_return_t _launch_job_routine(int selector, xpc_object_t request, xpc_object_t *result);
 xpc_object_t _CFXPCCreateXPCObjectFromCFObject(id object);
 
 int apply_coretrust_bypass_wrapper(const char *inputPath, const char *outputPath, char *teamID, char *identifier, char *appStoreBinary);
@@ -401,147 +407,66 @@ int libarchive_unarchive(const char *fileToExtract, const char *extractionPath)
     return 0;
 }
 
+// Decompresses a zstd-compressed tar without depending on the zstd Swift
+// package the original Xcode project pulled in. iOS' libarchive exports
+// archive_read_support_filter_zstd, and the `raw` format exposes the
+// decompressed byte stream as a single data entry.
 NSError* decompressZstd(NSString *zstdPath, NSString *tarPath)
 {
-    // Open the input file for reading
-    FILE *input_file = fopen(zstdPath.fileSystemRepresentation, "rb");
-    if (input_file == NULL) {
-        return [NSError errorWithDomain:bootstrapErrorDomain code:BootstrapErrorCodeFailedDecompressing userInfo:@{NSLocalizedDescriptionKey : [NSString stringWithFormat:@"Failed to open input file %@: %s", zstdPath, strerror(errno)]}];
+    struct archive *a = archive_read_new();
+    struct archive_entry *entry = NULL;
+    int r = ARCHIVE_OK;
+    NSError *error = nil;
+
+    archive_read_support_filter_all(a);
+    archive_read_support_format_raw(a);
+
+    if (archive_read_open_filename(a, zstdPath.fileSystemRepresentation, 10240) != ARCHIVE_OK) {
+        error = [NSError errorWithDomain:bootstrapErrorDomain code:BootstrapErrorCodeFailedDecompressing userInfo:@{NSLocalizedDescriptionKey : [NSString stringWithFormat:@"Failed to open input file %@: %s", zstdPath, archive_error_string(a) ?: "unknown error"]}];
+        archive_read_free(a);
+        return error;
     }
 
-    // Open the output file for writing
     FILE *output_file = fopen(tarPath.fileSystemRepresentation, "wb");
     if (output_file == NULL) {
-        fclose(input_file);
-        return [NSError errorWithDomain:bootstrapErrorDomain code:BootstrapErrorCodeFailedDecompressing userInfo:@{NSLocalizedDescriptionKey : [NSString stringWithFormat:@"Failed to open output file %@: %s", tarPath, strerror(errno)]}];
+        error = [NSError errorWithDomain:bootstrapErrorDomain code:BootstrapErrorCodeFailedDecompressing userInfo:@{NSLocalizedDescriptionKey : [NSString stringWithFormat:@"Failed to open output file %@: %s", tarPath, strerror(errno)]}];
+        archive_read_close(a);
+        archive_read_free(a);
+        return error;
     }
 
-    // Create a ZSTD decompression context
-    ZSTD_DCtx *dctx = ZSTD_createDCtx();
-    if (dctx == NULL) {
-        fclose(input_file);
-        fclose(output_file);
-        return [NSError errorWithDomain:bootstrapErrorDomain code:BootstrapErrorCodeFailedDecompressing userInfo:@{NSLocalizedDescriptionKey : @"Failed to create ZSTD decompression context"}];
-    }
+    do {
+        r = archive_read_next_header(a, &entry);
+        if (r != ARCHIVE_OK && r != ARCHIVE_WARN) {
+            error = [NSError errorWithDomain:bootstrapErrorDomain code:BootstrapErrorCodeFailedDecompressing userInfo:@{NSLocalizedDescriptionKey : [NSString stringWithFormat:@"Failed to read compressed stream: %s", archive_error_string(a) ?: "unknown error"]}];
+            break;
+        }
 
-    // Create a buffer for reading input data
-    uint8_t *input_buffer = (uint8_t *) malloc(BUFFER_SIZE);
-    if (input_buffer == NULL) {
-        ZSTD_freeDCtx(dctx);
-        fclose(input_file);
-        fclose(output_file);
-        return [NSError errorWithDomain:bootstrapErrorDomain code:BootstrapErrorCodeFailedDecompressing userInfo:@{NSLocalizedDescriptionKey : @"Failed to allocate input buffer"}];
-    }
+        for (;;) {
+            const void *buff = NULL;
+            size_t size = 0;
+            la_int64_t offset = 0;
 
-    // Create a buffer for writing output data
-    uint8_t *output_buffer = (uint8_t *) malloc(BUFFER_SIZE);
-    if (output_buffer == NULL) {
-        free(input_buffer);
-        ZSTD_freeDCtx(dctx);
-        fclose(input_file);
-        fclose(output_file);
-        return [NSError errorWithDomain:bootstrapErrorDomain code:BootstrapErrorCodeFailedDecompressing userInfo:@{NSLocalizedDescriptionKey : @"Failed to allocate output buffer"}];
-    }
-
-    // Create a ZSTD decompression stream
-    ZSTD_inBuffer in = {0};
-    ZSTD_outBuffer out = {0};
-    ZSTD_DStream *dstream = ZSTD_createDStream();
-    if (dstream == NULL) {
-        free(output_buffer);
-        free(input_buffer);
-        ZSTD_freeDCtx(dctx);
-        fclose(input_file);
-        fclose(output_file);
-        return [NSError errorWithDomain:bootstrapErrorDomain code:BootstrapErrorCodeFailedDecompressing userInfo:@{NSLocalizedDescriptionKey : @"Failed to create ZSTD decompression stream"}];
-    }
-
-    // Initialize the ZSTD decompression stream
-    size_t ret = ZSTD_initDStream(dstream);
-    if (ZSTD_isError(ret)) {
-        ZSTD_freeDStream(dstream);
-        free(output_buffer);
-        free(input_buffer);
-        ZSTD_freeDCtx(dctx);
-        fclose(input_file);
-        fclose(output_file);
-        return [NSError errorWithDomain:bootstrapErrorDomain code:BootstrapErrorCodeFailedDecompressing userInfo:@{NSLocalizedDescriptionKey : [NSString stringWithFormat:@"Failed to initialize ZSTD decompression stream: %s", ZSTD_getErrorName(ret)]}];
-    }
-    
-    // Read and decompress the input file
-    size_t total_bytes_read = 0;
-    size_t total_bytes_written = 0;
-    size_t bytes_read;
-    size_t bytes_written;
-    while (1) {
-        // Read input data into the input buffer
-        bytes_read = fread(input_buffer, 1, BUFFER_SIZE, input_file);
-        if (bytes_read == 0) {
-            if (feof(input_file)) {
-                // End of input file reached, break out of loop
+            r = archive_read_data_block(a, &buff, &size, &offset);
+            if (r == ARCHIVE_EOF) {
                 break;
-            } else {
-                ZSTD_freeDStream(dstream);
-                free(output_buffer);
-                free(input_buffer);
-                ZSTD_freeDCtx(dctx);
-                fclose(input_file);
-                fclose(output_file);
-                return [NSError errorWithDomain:bootstrapErrorDomain code:BootstrapErrorCodeFailedDecompressing userInfo:@{NSLocalizedDescriptionKey : [NSString stringWithFormat:@"Failed to read input file: %s", strerror(errno)]}];
+            }
+            if (r < ARCHIVE_OK) {
+                error = [NSError errorWithDomain:bootstrapErrorDomain code:BootstrapErrorCodeFailedDecompressing userInfo:@{NSLocalizedDescriptionKey : [NSString stringWithFormat:@"Failed to decompress input data: %s", archive_error_string(a) ?: "unknown error"]}];
+                break;
+            }
+            if (size > 0 && fwrite(buff, 1, size, output_file) != size) {
+                error = [NSError errorWithDomain:bootstrapErrorDomain code:BootstrapErrorCodeFailedDecompressing userInfo:@{NSLocalizedDescriptionKey : [NSString stringWithFormat:@"Failed to write output file: %s", strerror(errno)]}];
+                break;
             }
         }
+    } while (0);
 
-        in.src = input_buffer;
-        in.size = bytes_read;
-        in.pos = 0;
-
-        while (in.pos < in.size) {
-            // Initialize the output buffer
-            out.dst = output_buffer;
-            out.size = BUFFER_SIZE;
-            out.pos = 0;
-
-            // Decompress the input data
-            ret = ZSTD_decompressStream(dstream, &out, &in);
-            if (ZSTD_isError(ret)) {
-                ZSTD_freeDStream(dstream);
-                free(output_buffer);
-                free(input_buffer);
-                ZSTD_freeDCtx(dctx);
-                fclose(input_file);
-                fclose(output_file);
-                return [NSError errorWithDomain:bootstrapErrorDomain code:BootstrapErrorCodeFailedDecompressing userInfo:@{NSLocalizedDescriptionKey : [NSString stringWithFormat:@"Failed to decompress input data: %s", ZSTD_getErrorName(ret)]}];
-            }
-
-            // Write the decompressed data to the output file
-            bytes_written = fwrite(output_buffer, 1, out.pos, output_file);
-            if (bytes_written != out.pos) {
-                ZSTD_freeDStream(dstream);
-                free(output_buffer);
-                free(input_buffer);
-                ZSTD_freeDCtx(dctx);
-                fclose(input_file);
-                fclose(output_file);
-                return [NSError errorWithDomain:bootstrapErrorDomain code:BootstrapErrorCodeFailedDecompressing userInfo:@{NSLocalizedDescriptionKey : [NSString stringWithFormat:@"Failed to write output file: %s", strerror(errno)]}];
-            }
-
-            total_bytes_written += bytes_written;
-        }
-
-        total_bytes_read += bytes_read;
-    }
-
-    // Clean up resources
-    ZSTD_freeDStream(dstream);
-    free(output_buffer);
-    free(input_buffer);
-    ZSTD_freeDCtx(dctx);
-    fclose(input_file);
     fclose(output_file);
-
-    return nil;
+    archive_read_close(a);
+    archive_read_free(a);
+    return error;
 }
-
 NSError* extractTar(NSString * tarPath, NSString *destinationPath)
 {
     int r = libarchive_unarchive(tarPath.fileSystemRepresentation, destinationPath.fileSystemRepresentation);

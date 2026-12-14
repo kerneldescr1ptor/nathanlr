@@ -1,57 +1,111 @@
-CC = clang
-SHELL = /usr/bin/env bash
-LDID = ldid
-MACOSX_SYSROOT = $(shell xcrun -sdk macosx --show-sdk-path)
-TARGET_SYSROOT = $(shell xcrun -sdk iphoneos --show-sdk-path)
+# nathanlr — Theos build (Windows / TheosWin)
+#
+# Replaces the original Xcode/xcodebuild flow. Produces a .app that can be
+# packaged into a .tipa (Payload/NathanLR.app).
 
+export TARGET = iphone:clang:16.5:16.0
+# Upstream only ever built the arm64 slice: the PAC signing macros in
+# Header.h use inline asm statement expressions that do not compile when
+# __arm64e__ is defined. arm64 apps run natively on arm64e devices.
+export ARCHS = arm64
 
-all: FUCK.tipa
+# The upstream Xcode project did not build with -Werror; a couple of legacy
+# files (DumpDecrypted.m, mach_excServer.c) trip modern clang warnings. Keep
+# the build usable rather than rewriting unrelated app-injection code.
+export GO_EASY_ON_ME = 1
 
-FUCK.tipa: apple-include $(wildcard **/*.c **/*.m **/*.swift **/*.plist **/*.xml)
-	echo "Building IPA"
-	xcodebuild clean build -sdk iphoneos -configuration Release CODE_SIGN_IDENTITY="" CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED="NO"
-	echo "done building"
-	$(MAKE) -C RootHelperSample
-	rm -rf Payload
-	rm -rf FUCK.tipa
-	mkdir Payload
-	cp -a build/Release-iphoneos/usprebooter.app Payload
-	install -m755 RootHelperSample/.theos/obj/debug/arm64/trolltoolsroothelper Payload/usprebooter.app/trolltoolsroothelper
-	$(LDID) -S./RootHelperSample/entitlements.plist -Cadhoc Payload/usprebooter.app/{fastPathSign,ldid,trolltoolsroothelper}
-	$(LDID) -Sent.xml -Cadhoc Payload/usprebooter.app/usprebooter
-	zip -vr9 FUCK.tipa Payload/ -x "*.DS_Store"
+include $(THEOS)/makefiles/common.mk
 
-apple-include:
-	mkdir -p apple-include/{bsm,objc,os/internal,sys,firehose,CoreFoundation,FSEvents,IOSurface,IOKit/kext,libkern,kern,arm,{mach/,}machine,CommonCrypto,Security,CoreSymbolication,Kernel/{kern,IOKit,libkern},rpc,rpcsvc,xpc/private,ktrace,mach-o,dispatch}
-	cp -af $(MACOSX_SYSROOT)/usr/include/{arpa,bsm,hfs,net,xpc,netinet,servers,timeconv.h,launch.h} apple-include
-	cp -af $(MACOSX_SYSROOT)/usr/include/objc/objc-runtime.h apple-include/objc
-	cp -af $(MACOSX_SYSROOT)/usr/include/libkern/{OSDebug.h,OSKextLib.h,OSReturn.h,OSThermalNotification.h,OSTypes.h,machine} apple-include/libkern
-	cp -af $(MACOSX_SYSROOT)/usr/include/kern apple-include
-	cp -af $(MACOSX_SYSROOT)/usr/include/sys/{tty*,ptrace,kern*,random,reboot,user,vnode,disk,vmmeter,conf}.h apple-include/sys
-	cp -af $(MACOSX_SYSROOT)/System/Library/Frameworks/Kernel.framework/Versions/Current/Headers/sys/disklabel.h apple-include/sys
-	cp -af $(MACOSX_SYSROOT)/System/Library/Frameworks/IOKit.framework/Headers/{AppleConvergedIPCKeys.h,IOBSD.h,IOCFBundle.h,IOCFPlugIn.h,IOCFURLAccess.h,IOKitServer.h,IORPC.h,IOSharedLock.h,IOUserServer.h,audio,avc,firewire,graphics,hid,hidsystem,i2c,iokitmig.h,kext,ndrvsupport,network,ps,pwr_mgt,sbp2,scsi,serial,storage,stream,usb,video} apple-include/IOKit
-	cp -af $(MACOSX_SYSROOT)/System/Library/Frameworks/Security.framework/Headers/{mds_schema,oidsalg,SecKeychainSearch,certextensions,Authorization,eisl,SecDigestTransform,SecKeychainItem,oidscrl,cssmcspi,CSCommon,cssmaci,SecCode,CMSDecoder,oidscert,SecRequirement,AuthSession,SecReadTransform,oids,cssmconfig,cssmkrapi,SecPolicySearch,SecAccess,cssmtpi,SecACL,SecEncryptTransform,cssmapi,cssmcli,mds,x509defs,oidsbase,SecSignVerifyTransform,cssmspi,cssmkrspi,SecTask,cssmdli,SecAsn1Coder,cssm,SecTrustedApplication,SecCodeHost,SecCustomTransform,oidsattr,SecIdentitySearch,cssmtype,SecAsn1Types,emmtype,SecTransform,SecTrustSettings,SecStaticCode,emmspi,SecTransformReadTransform,SecKeychain,SecDecodeTransform,CodeSigning,AuthorizationPlugin,cssmerr,AuthorizationTags,CMSEncoder,SecEncodeTransform,SecureDownload,SecAsn1Templates,AuthorizationDB,SecCertificateOIDs,cssmapple}.h apple-include/Security
-	cp -af $(MACOSX_SYSROOT)/usr/include/{ar,bootstrap,launch,libc,libcharset,localcharset,nlist,NSSystemDirectories,tzfile,vproc}.h apple-include
-	cp -af $(MACOSX_SYSROOT)/usr/include/mach/{*.defs,{mach_vm,shared_region}.h} apple-include/mach
-	cp -af $(MACOSX_SYSROOT)/usr/include/mach/machine/*.defs apple-include/mach/machine
-	cp -af $(MACOSX_SYSROOT)/usr/include/rpc/pmap_clnt.h apple-include/rpc
-	cp -af $(MACOSX_SYSROOT)/usr/include/rpcsvc/yp{_prot,clnt}.h apple-include/rpcsvc
-	cp -af $(TARGET_SYSROOT)/usr/include/mach/machine/thread_state.h apple-include/mach/machine
-	cp -af $(TARGET_SYSROOT)/usr/include/mach/arm apple-include/mach
-	cp -af $(MACOSX_SYSROOT)/System/Library/Frameworks/IOKit.framework/Headers/* apple-include/IOKit
-	cp -af $(MACOSX_SYSROOT)/System/Library/Frameworks/IOSurface.framework/Headers/* apple-include/IOSurface
-	gsed -E s/'__IOS_PROHIBITED|__TVOS_PROHIBITED|__WATCHOS_PROHIBITED'//g < $(TARGET_SYSROOT)/usr/include/stdlib.h > apple-include/stdlib.h
-	gsed -E s/'__IOS_PROHIBITED|__TVOS_PROHIBITED|__WATCHOS_PROHIBITED'//g < $(TARGET_SYSROOT)/usr/include/time.h > apple-include/time.h
-	gsed -E s/'__IOS_PROHIBITED|__TVOS_PROHIBITED|__WATCHOS_PROHIBITED'//g < $(TARGET_SYSROOT)/usr/include/unistd.h > apple-include/unistd.h
-	gsed -E s/'__IOS_PROHIBITED|__TVOS_PROHIBITED|__WATCHOS_PROHIBITED'//g < $(TARGET_SYSROOT)/usr/include/mach/task.h > apple-include/mach/task.h
-	gsed -E s/'__IOS_PROHIBITED|__TVOS_PROHIBITED|__WATCHOS_PROHIBITED'//g < $(TARGET_SYSROOT)/usr/include/mach/mach_host.h > apple-include/mach/mach_host.h
-	gsed -E s/'__IOS_PROHIBITED|__TVOS_PROHIBITED|__WATCHOS_PROHIBITED'//g < $(TARGET_SYSROOT)/usr/include/ucontext.h > apple-include/ucontext.h
-	gsed -E s/'__IOS_PROHIBITED|__TVOS_PROHIBITED|__WATCHOS_PROHIBITED'//g < $(TARGET_SYSROOT)/usr/include/signal.h > apple-include/signal.h
-	gsed -E /'__API_UNAVAILABLE'/d < $(TARGET_SYSROOT)/usr/include/pthread.h > apple-include/pthread.h
-	@if [ -f $(TARGET_SYSROOT)/System/Library/Frameworks/CoreFoundation.framework/Headers/CFUserNotification.h ]; then gsed -E 's/API_UNAVAILABLE\(ios, watchos, tvos\)//g' < $(TARGET_SYSROOT)/System/Library/Frameworks/CoreFoundation.framework/Headers/CFUserNotification.h > apple-include/CoreFoundation/CFUserNotification.h; fi
-	gsed -i -E s/'__API_UNAVAILABLE\(.*\)'// apple-include/IOKit/IOKitLib.h
+APPLICATION_NAME = NathanLR
 
-clean:
-	rm -rf Payload build RootHelperSample/.theos apple-include RootHelperSample/build
+NathanLR_FILES = \
+	usprebooter/main.m \
+	usprebooter/util.m \
+	usprebooter/troller.m \
+	usprebooter/TDUtils.m \
+	usprebooter/TDRootViewController.m \
+	usprebooter/TSPresentationDelegate.m \
+	usprebooter/DumpDecrypted.m \
+	usprebooter/LSApplicationProxy+AltList.m \
+	usprebooter/Exploits/TaskPortHaxxApp/TaskPortHaxxApp/runPac.m \
+	usprebooter/Exploits/TaskPortHaxxApp/TaskPortHaxxApp/ProcessContext.m \
+	usprebooter/Exploits/TaskPortHaxxApp/TaskPortHaxxApp/fake_bootstrap_server.m \
+	usprebooter/Exploits/TaskPortHaxxApp/TaskPortHaxxApp/launch.m \
+	usprebooter/Exploits/TaskPortHaxxApp/TaskPortHaxxApp/unarchive.m \
+	usprebooter/Exploits/TaskPortHaxxApp/TaskPortHaxxApp/mach_excServer.c \
+	usprebooter/UI/AppDelegate.m \
+	usprebooter/UI/MainTabBarController.m \
+	usprebooter/UI/Logger.m \
+	usprebooter/UI/Tabs/Design.m \
+	usprebooter/UI/Tabs/JailbreakViewController.m \
+	usprebooter/UI/Tabs/ToolbarButton.m \
+	usprebooter/UI/Tabs/OptionsViewController.m \
+	usprebooter/UI/Tabs/ViewsInOptions/AboutViewController.m \
+	usprebooter/UI/Tabs/ViewsInOptions/LicensesViewController.m
 
-.PHONY: all clean
+NathanLR_FRAMEWORKS = \
+	UIKit \
+	Foundation \
+	CoreGraphics \
+	QuartzCore \
+	CoreServices \
+	MobileCoreServices \
+	IOKit
+
+NathanLR_CFLAGS = \
+	-fobjc-arc \
+	-fmodules \
+	-fcommon \
+	-Wno-unused-variable \
+	-Wno-unused-function \
+	-Wno-unused-result \
+	-Wno-deprecated-declarations \
+	-Wno-format \
+	-Wno-nullability-completeness \
+	-Wno-incompatible-pointer-types \
+	-Wno-incompatible-function-pointer-types \
+	-Wno-implicit-function-declaration \
+	-Wno-objc-method-access \
+	-Wno-unguarded-availability \
+	-Wno-unguarded-availability-new \
+	-Wno-macro-redefined \
+	-Iusprebooter \
+	-Iusprebooter/UI \
+	-Iusprebooter/UI/Tabs \
+	-Iusprebooter/UI/Tabs/ViewsInOptions \
+	-Iusprebooter/External/include \
+	-Iusprebooter/External/include/libarchive \
+	-Iusprebooter/Exploits/TaskPortHaxxApp/TaskPortHaxxApp
+
+NathanLR_LDFLAGS = \
+	usprebooter/External/lib/ct_bypass.a \
+	usprebooter/External/lib/libchoma.a \
+	usprebooter/External/lib/MobileContainerManager.tbd \
+	-Lusprebooter/External/lib \
+	-Wl,-undefined,dynamic_lookup
+
+NathanLR_LIBRARIES = \
+	archive \
+	z
+
+NathanLR_BUNDLE_NAME = NathanLR
+NathanLR_INSTALL_PATH = /Applications
+NathanLR_CODESIGN_FLAGS = -Susprebooter/usprebooter.entitlements
+
+# Large payloads stay where they are in the tree; Theos copies each listed
+# file into the root of NathanLR.app (matching Bundle.main.bundlePath usage).
+NathanLR_RESOURCE_FILES = \
+	usprebooter/bootstrap-nathanlr-iphoneos-arm64.tar.zst \
+	usprebooter/ellekit.deb \
+	usprebooter/sysfiles.deb \
+	usprebooter/org.coolstar.sileo_2.5.1_iphoneos-arm64.deb \
+	bins/merge_ent.plist \
+	Resources/AppIcon60x60@2x.png \
+	Resources/AppIcon60x60@3x.png \
+	Resources/AppIcon76x76@2x~ipad.png \
+	Resources/AppIcon83.5x83.5@2x~ipad.png \
+	Resources/AppIcon1024.png \
+	usprebooter/UI/Tabs/ViewsInOptions/Licenses/Markdownosaur.md \
+	usprebooter/UI/Tabs/ViewsInOptions/Licenses/swift-markdown.md
+
+include $(THEOS_MAKE_PATH)/application.mk

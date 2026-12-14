@@ -532,8 +532,8 @@ int find_off_cryptid(const char *filePath) {
         mach_msg_type_number_t size3 = PATH_MAX;
         uint8_t *fpath_addr = readProcessMemory(targetTask, (mach_vm_address_t) info[i].imageFilePath, &size3);
         
-        imageAddress = (struct mach_header *)info[i].imageLoadAddress;
-        const char *imageName = fpath_addr;
+        imageAddress = (mach_vm_address_t)info[i].imageLoadAddress;
+        const char *imageName = (const char *)fpath_addr;
 
         if(!imageName || !imageAddress)
 			continue;
