@@ -101,10 +101,10 @@ identifier and the artifact filename mark this as the modified variant.
 ## Current artifact
 
 - `packages/nathanlr-modified.tipa`
-- 37,981,367 bytes
-- SHA-256 `63A0FD78F86CB453CDEE450266A9E6A514B770EB3EC99811B59E391F04A07D4B`
+- 37,981,462 bytes
+- SHA-256 `1397366D72D38E82DE10F2F153AF670AE7E537F5F6F221187DA4BC4A6B6987F4`
 - arm64, minimum iOS 16.0, ad-hoc signed with the bundled entitlements,
-  identifier `com.tweakeject.modnathanlr`, version 2.1.2
+  identifier `com.tweakeject.modnathanlr`, version 2.1.3
 
 ## Caveats
 

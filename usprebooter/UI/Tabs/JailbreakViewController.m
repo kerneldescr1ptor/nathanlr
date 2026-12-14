@@ -62,13 +62,17 @@ extern NSError *showNonDefaultSystemApps(void);
     }
     button.delegate = self;
 
-    // Fixed 170x40 pill centered in the toolbar, with flexible spacers on
-    // both sides (the layout used before 2.1.1).
-    UIBarButtonItem *fileListHeaderItem = [[UIBarButtonItem alloc] initWithCustomView:button];
-    UIBarButtonItem *flexible = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemFlexibleSpace target:nil action:nil];
-    [toolbar setItems:@[flexible, fileListHeaderItem, flexible] animated:NO];
+    // Fixed 170x40 pill in the middle of the toolbar, with free space on every
+    // side like the original. Explicit size constraints keep UIKit from
+    // stretching the button to the full bar width/height.
+    button.translatesAutoresizingMaskIntoConstraints = NO;
+    [toolbar addSubview:button];
 
     [NSLayoutConstraint activateConstraints:@[
+        [button.centerXAnchor constraintEqualToAnchor:toolbar.centerXAnchor],
+        [button.centerYAnchor constraintEqualToAnchor:toolbar.centerYAnchor],
+        [button.widthAnchor constraintEqualToConstant:170],
+        [button.heightAnchor constraintEqualToConstant:40],
         [toolbar.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
         [toolbar.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
         [toolbar.bottomAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.bottomAnchor],
