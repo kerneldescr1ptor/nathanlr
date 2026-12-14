@@ -94,15 +94,17 @@ cd C:\modified
 
 Output: `packages/nathanlr-modified.tipa`, bundle id
 `com.tweakeject.modnathanlr`, executable `NathanLR` (kept so nathanlr's
-hardcoded paths and app-injection code continue to work).
+hardcoded paths and app-injection code continue to work). The SpringBoard
+display name is `nathanlr`, the same as the ordinary build; only the bundle
+identifier and the artifact filename mark this as the modified variant.
 
 ## Current artifact
 
 - `packages/nathanlr-modified.tipa`
-- 37,981,376 bytes
-- SHA-256 `07CEB958061F352AFEAFF5A500F38B332E668314036677C7AE6DD7D4491B90B9`
+- 37,981,415 bytes
+- SHA-256 `B568BA4047D15AC02B094F1C7B5500DB4726DB3753521A9519494AAACFF635F5`
 - arm64, minimum iOS 16.0, ad-hoc signed with the bundled entitlements,
-  identifier `com.tweakeject.modnathanlr`
+  identifier `com.tweakeject.modnathanlr`, version 2.1.1
 
 ## Caveats
 

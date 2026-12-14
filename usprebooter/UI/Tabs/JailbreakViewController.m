@@ -62,11 +62,16 @@ extern NSError *showNonDefaultSystemApps(void);
     }
     button.delegate = self;
 
-    UIBarButtonItem *fileListHeaderItem = [[UIBarButtonItem alloc] initWithCustomView:button];
-    UIBarButtonItem *flexible = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemFlexibleSpace target:nil action:nil];
-    [toolbar setItems:@[flexible, fileListHeaderItem, flexible] animated:NO];
+    // Match the original bottom bar: the pill spans the whole surface of the
+    // toolbar instead of sitting in the middle as a fixed 170x40 bar item.
+    button.translatesAutoresizingMaskIntoConstraints = NO;
+    [toolbar addSubview:button];
 
     [NSLayoutConstraint activateConstraints:@[
+        [button.leadingAnchor constraintEqualToAnchor:toolbar.leadingAnchor constant:16],
+        [button.trailingAnchor constraintEqualToAnchor:toolbar.trailingAnchor constant:-16],
+        [button.topAnchor constraintEqualToAnchor:toolbar.topAnchor constant:8],
+        [button.bottomAnchor constraintEqualToAnchor:toolbar.bottomAnchor constant:-8],
         [toolbar.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
         [toolbar.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
         [toolbar.bottomAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.bottomAnchor],
